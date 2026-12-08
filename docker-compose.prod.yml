@@ -1,0 +1,66 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set in production}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in production}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in production}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      RATE_LIMIT_ENABLED: "true"
+      STORAGE_DIR: /app/storage
+      OCR_ENGINE: ${OCR_ENGINE:-rapidocr}
+      PREPROCESSING_STRATEGY: ${PREPROCESSING_STRATEGY:-raw}
+      CLASSIFIER_BACKEND: ${CLASSIFIER_BACKEND:-tfidf}
+      CLASSIFIER_ARTIFACT_DIR: /app/artifacts/classifier
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - uploads_data:/app/storage
+      - ml_artifacts:/app/artifacts
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.worker
+    restart: always
+    depends_on:
+      - backend
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in production}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in production}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set in production}
+      STORAGE_DIR: /app/storage
+      OCR_ENGINE: ${OCR_ENGINE:-rapidocr}
+      PREPROCESSING_STRATEGY: ${PREPROCESSING_STRATEGY:-raw}
+      CLASSIFIER_BACKEND: ${CLASSIFIER_BACKEND:-tfidf}
+      CLASSIFIER_ARTIFACT_DIR: /app/artifacts/classifier
+      WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-1.5}
+      WORKER_MAX_ATTEMPTS: ${WORKER_MAX_ATTEMPTS:-3}
+    volumes:
+      - uploads_data:/app/storage
+      - ml_artifacts:/app/artifacts
+    deploy:
+      replicas: 2
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+
+volumes:
+  uploads_data:
+  ml_artifacts:
