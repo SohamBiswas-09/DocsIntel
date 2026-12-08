@@ -21,10 +21,11 @@ def classify_document(
     document_id: uuid.UUID,
     classifier: BaseClassifier,
     confidence_threshold: float = 0.0,
+    user_id: uuid.UUID | None = None,
 ) -> ClassificationResult:
     """Classify a document using its persisted OCR text and store the result."""
     document = db.get(Document, document_id)
-    if document is None:
+    if document is None or (user_id is not None and document.user_id != user_id):
         raise NotFoundError(f"Document '{document_id}' not found")
 
     ocr_rows = ocr_service.get_document_ocr_results(db=db, document_id=document_id)
@@ -77,10 +78,11 @@ def get_document_classification(
     *,
     db: Session,
     document_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
 ) -> ClassificationResult:
     """Return the most recent classification result for a document."""
     document = db.get(Document, document_id)
-    if document is None:
+    if document is None or (user_id is not None and document.user_id != user_id):
         raise NotFoundError(f"Document '{document_id}' not found")
 
     stmt = (

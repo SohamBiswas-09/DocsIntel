@@ -26,10 +26,11 @@ def extract_document_fields(
     db: Session,
     document_id: uuid.UUID,
     settings: Settings,
+    user_id: uuid.UUID | None = None,
 ) -> tuple[Document, list[ExtractedField], list[str]]:
     """Run document-specific extraction + validation and persist ExtractedField rows."""
     document = db.get(Document, document_id)
-    if document is None:
+    if document is None or (user_id is not None and document.user_id != user_id):
         raise NotFoundError(f"Document '{document_id}' not found")
 
     if not document.predicted_doc_type:
@@ -111,10 +112,11 @@ def get_document_extraction(
     *,
     db: Session,
     document_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
 ) -> tuple[Document, list[ExtractedField], list[str]]:
     """Retrieve stored extracted fields and compute missing required fields."""
     document = db.get(Document, document_id)
-    if document is None:
+    if document is None or (user_id is not None and document.user_id != user_id):
         raise NotFoundError(f"Document '{document_id}' not found")
 
     stmt = (

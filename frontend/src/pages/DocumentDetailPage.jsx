@@ -13,12 +13,11 @@ import ClassificationCard from "../components/ClassificationCard.jsx";
 import ExtractedFieldsTable from "../components/ExtractedFieldsTable.jsx";
 import OCRViewer from "../components/OCRViewer.jsx";
 import {
+  downloadDocumentExport,
   getDocument,
   getDocumentClassification,
   getDocumentExtraction,
   getDocumentOCR,
-  getExportCsvUrl,
-  getExportJsonUrl,
   reprocessDocument,
 } from "../services/documentService.js";
 
@@ -128,20 +127,34 @@ export default function DocumentDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={getExportJsonUrl(document.id)}
+          <button
+            type="button"
+            onClick={() =>
+              downloadDocumentExport(
+                document.id,
+                "json",
+                document.original_filename
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             <FileJson className="h-4 w-4 text-indigo-600" />
             Export JSON
-          </a>
-          <a
-            href={getExportCsvUrl(document.id)}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadDocumentExport(
+                document.id,
+                "csv",
+                document.original_filename
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
             Export CSV
-          </a>
+          </button>
           <button
             type="button"
             disabled={reprocessing}

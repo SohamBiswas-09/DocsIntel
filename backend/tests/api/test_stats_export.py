@@ -8,13 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.models.document import Document, DocumentStatus
 from app.models.extraction import ConfidenceTier, ExtractedField
+from app.models.user import User
 
 
 def test_dashboard_stats_and_json_csv_export(
     client: TestClient,
     db_session: Session,
+    test_user: User,
 ) -> None:
     doc1 = Document(
+        user_id=test_user.id,
         original_filename="acme_invoice.pdf",
         storage_path="uploads/d1.pdf",
         mime_type="application/pdf",
@@ -27,6 +30,7 @@ def test_dashboard_stats_and_json_csv_export(
         processing_time_ms=800,
     )
     doc2 = Document(
+        user_id=test_user.id,
         original_filename="broken_scan.png",
         storage_path="uploads/d2.png",
         mime_type="image/png",

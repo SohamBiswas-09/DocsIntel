@@ -15,11 +15,13 @@ def build_json_export(
     *,
     db: Session,
     document_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Build structured JSON export payload and suggested download filename."""
     document, fields, missing_required = extraction_service.get_document_extraction(
         db=db,
         document_id=document_id,
+        user_id=user_id,
     )
 
     flat_fields = {f.field_name: f.field_value for f in fields}
@@ -57,11 +59,13 @@ def build_csv_export(
     *,
     db: Session,
     document_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
 ) -> tuple[str, str]:
     """Build flattened CSV export string and suggested download filename."""
     document, fields, _ = extraction_service.get_document_extraction(
         db=db,
         document_id=document_id,
+        user_id=user_id,
     )
 
     buf = io.StringIO()

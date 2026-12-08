@@ -34,10 +34,11 @@ def run_ocr_for_document(
     preprocessing_strategy: str = "raw",
     max_pages: int = 10,
     dpi: int = 200,
+    user_id: uuid.UUID | None = None,
 ) -> list[OCRResult]:
     """Execute end-to-end OCR for a document and persist page + OCR records."""
     document = db.get(Document, document_id)
-    if document is None:
+    if document is None or (user_id is not None and document.user_id != user_id):
         raise NotFoundError(f"Document '{document_id}' not found")
 
     raw_bytes = storage.read_bytes(document.storage_path)
@@ -103,10 +104,11 @@ def get_document_ocr_results(
     *,
     db: Session,
     document_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
 ) -> list[OCRResult]:
     """Return all stored OCR results for a document ordered by page number."""
     document = db.get(Document, document_id)
-    if document is None:
+    if document is None or (user_id is not None and document.user_id != user_id):
         raise NotFoundError(f"Document '{document_id}' not found")
 
     stmt = (

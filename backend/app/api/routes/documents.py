@@ -1,16 +1,20 @@
-"""REST API routes for document upload, listing, retrieval, file download, and deletion."""
+"""REST API routes for document upload, listing, pipeline execution, export, and deletion."""
 
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.db import get_db
 from app.config.settings import Settings, get_settings
+from app.core.rate_limit import rate_limit
 from app.ml.classification.base import BaseClassifier
 from app.ml.classification.factory import get_classifier
 from app.ml.ocr.base import OCREngine
 from app.ml.ocr.factory import get_ocr_engine
+from app.models.user import User
 from app.schemas.common import PaginatedResponse
 from app.schemas.document import (
     DocumentDetailResponse,
@@ -57,9 +61,11 @@ def get_document_classifier(settings: Settings = Depends(get_settings)) -> BaseC
     "/upload",
     response_model=DocumentUploadResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("document_upload", max_requests=30, window_seconds=60))],
 )
 async def upload_document_endpoint(
     file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     storage: StorageBackend = Depends(get_storage),
@@ -70,6 +76,7 @@ async def upload_document_endpoint(
         upload=file,
         settings=settings,
         storage=storage,
+        user_id=current_user.id,
     )
     return DocumentUploadResponse(
         document=DocumentResponse.model_validate(document),
@@ -84,15 +91,17 @@ def list_documents_endpoint(
     doc_type: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[DocumentResponse]:
-    """List uploaded documents with pagination and optional status/type filtering."""
+    """List the authenticated user's documents with pagination and filters."""
     items, total = document_service.list_documents(
         db=db,
         status_filter=status_filter,
         doc_type=doc_type,
         page=page,
         limit=limit,
+        user_id=current_user.id,
     )
     return PaginatedResponse[DocumentResponse](
         items=[DocumentResponse.model_validate(doc) for doc in items],
@@ -105,24 +114,29 @@ def list_documents_endpoint(
 @router.get("/{document_id}", response_model=DocumentDetailResponse)
 def get_document_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentDetailResponse:
-    """Retrieve metadata and page summary for a single document."""
-    document = document_service.get_document(db=db, document_id=document_id)
+    """Retrieve metadata and page summary for a single owned document."""
+    document = document_service.get_document(
+        db=db, document_id=document_id, user_id=current_user.id
+    )
     return DocumentDetailResponse.model_validate(document)
 
 
 @router.get("/{document_id}/file")
 def get_document_file_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ) -> Response:
-    """Stream the original uploaded document binary."""
+    """Stream the original uploaded binary for an owned document."""
     content, mime_type, filename = document_service.get_document_file_bytes(
         db=db,
         document_id=document_id,
         storage=storage,
+        user_id=current_user.id,
     )
     return Response(
         content=content,
@@ -134,11 +148,14 @@ def get_document_file_endpoint(
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ) -> Response:
-    """Delete a document, its child records, and its stored file."""
-    document_service.delete_document(db=db, document_id=document_id, storage=storage)
+    """Delete an owned document, its child records, and its stored files."""
+    document_service.delete_document(
+        db=db, document_id=document_id, storage=storage, user_id=current_user.id
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -170,12 +187,13 @@ def _format_ocr_response(document_id: uuid.UUID, rows) -> DocumentOCRResponse:
 def run_document_ocr_endpoint(
     document_id: uuid.UUID,
     strategy: str | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     storage: StorageBackend = Depends(get_storage),
     ocr_engine: OCREngine = Depends(get_ocr),
 ) -> DocumentOCRResponse:
-    """Run OCR on an uploaded document and persist structured results."""
+    """Run OCR on an owned document and persist structured results."""
     chosen_strategy = strategy or settings.preprocessing_strategy
     rows = ocr_service.run_ocr_for_document(
         db=db,
@@ -184,6 +202,7 @@ def run_document_ocr_endpoint(
         ocr_engine=ocr_engine,
         preprocessing_strategy=chosen_strategy,
         max_pages=settings.max_pdf_pages,
+        user_id=current_user.id,
     )
     return _format_ocr_response(document_id, rows)
 
@@ -191,26 +210,31 @@ def run_document_ocr_endpoint(
 @router.get("/{document_id}/ocr", response_model=DocumentOCRResponse)
 def get_document_ocr_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentOCRResponse:
-    """Retrieve stored structured OCR results for a document."""
-    rows = ocr_service.get_document_ocr_results(db=db, document_id=document_id)
+    """Retrieve stored structured OCR results for an owned document."""
+    rows = ocr_service.get_document_ocr_results(
+        db=db, document_id=document_id, user_id=current_user.id
+    )
     return _format_ocr_response(document_id, rows)
 
 
 @router.post("/{document_id}/classification", response_model=ClassificationResultResponse)
 def classify_document_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     classifier: BaseClassifier = Depends(get_document_classifier),
 ) -> ClassificationResultResponse:
-    """Run ML document classification on stored OCR text and persist the result."""
+    """Run ML document classification on stored OCR text for an owned document."""
     result = classification_service.classify_document(
         db=db,
         document_id=document_id,
         classifier=classifier,
         confidence_threshold=settings.classifier_confidence_threshold,
+        user_id=current_user.id,
     )
     return ClassificationResultResponse.model_validate(result)
 
@@ -218,10 +242,13 @@ def classify_document_endpoint(
 @router.get("/{document_id}/classification", response_model=ClassificationResultResponse)
 def get_document_classification_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ClassificationResultResponse:
-    """Retrieve the latest ML classification result for a document."""
-    result = classification_service.get_document_classification(db=db, document_id=document_id)
+    """Retrieve the latest ML classification result for an owned document."""
+    result = classification_service.get_document_classification(
+        db=db, document_id=document_id, user_id=current_user.id
+    )
     return ClassificationResultResponse.model_validate(result)
 
 
@@ -241,6 +268,7 @@ def _format_extraction_response(document, rows, missing_required) -> DocumentExt
 @router.post("/{document_id}/extraction", response_model=DocumentExtractionResponse)
 def extract_document_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> DocumentExtractionResponse:
@@ -249,6 +277,7 @@ def extract_document_endpoint(
         db=db,
         document_id=document_id,
         settings=settings,
+        user_id=current_user.id,
     )
     return _format_extraction_response(document, rows, missing_required)
 
@@ -256,12 +285,14 @@ def extract_document_endpoint(
 @router.get("/{document_id}/extraction", response_model=DocumentExtractionResponse)
 def get_document_extraction_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentExtractionResponse:
-    """Retrieve stored extracted fields and validation metadata for a document."""
+    """Retrieve stored extracted fields and validation metadata for an owned document."""
     document, rows, missing_required = extraction_service.get_document_extraction(
         db=db,
         document_id=document_id,
+        user_id=current_user.id,
     )
     return _format_extraction_response(document, rows, missing_required)
 
@@ -273,14 +304,16 @@ def get_document_extraction_endpoint(
 )
 def reprocess_document_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> JobResponse:
-    """Enqueue a new background processing job for an existing document."""
+    """Enqueue a new background processing job for an owned document."""
     job = job_service.enqueue_reprocess_job(
         db=db,
         document_id=document_id,
         max_attempts=settings.worker_max_attempts,
+        user_id=current_user.id,
     )
     return JobResponse.model_validate(job)
 
@@ -288,22 +321,24 @@ def reprocess_document_endpoint(
 @router.get("/{document_id}/jobs", response_model=list[JobResponse])
 def list_document_jobs_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[JobResponse]:
-    """List processing job history for a document ordered newest-first."""
-    jobs = job_service.list_document_jobs(db=db, document_id=document_id)
+    """List processing job history for an owned document ordered newest-first."""
+    jobs = job_service.list_document_jobs(db=db, document_id=document_id, user_id=current_user.id)
     return [JobResponse.model_validate(j) for j in jobs]
 
 
 @router.get("/{document_id}/export/json")
 def export_document_json_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """Export extracted document fields as a downloadable JSON file."""
-    import json
-
-    payload, filename = export_service.build_json_export(db=db, document_id=document_id)
+    payload, filename = export_service.build_json_export(
+        db=db, document_id=document_id, user_id=current_user.id
+    )
     return Response(
         content=json.dumps(payload, indent=2, ensure_ascii=False),
         media_type="application/json",
@@ -314,10 +349,13 @@ def export_document_json_endpoint(
 @router.get("/{document_id}/export/csv")
 def export_document_csv_endpoint(
     document_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """Export extracted document fields as a downloadable CSV file."""
-    csv_text, filename = export_service.build_csv_export(db=db, document_id=document_id)
+    csv_text, filename = export_service.build_csv_export(
+        db=db, document_id=document_id, user_id=current_user.id
+    )
     return Response(
         content=csv_text,
         media_type="text/csv; charset=utf-8",

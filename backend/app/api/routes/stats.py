@@ -1,12 +1,14 @@
-"""Dashboard KPI summary statistics endpoint."""
+"""Dashboard KPI summary statistics endpoint scoped to the authenticated user."""
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.db import get_db
 from app.models.document import Document, DocumentStatus
+from app.models.user import User
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -21,14 +23,19 @@ class DashboardStatsResponse(BaseModel):
 
 
 @router.get("/summary", response_model=DashboardStatsResponse)
-def get_dashboard_stats(db: Session = Depends(get_db)) -> DashboardStatsResponse:
-    """Return aggregate processing KPIs and class distribution for the dashboard."""
-    total = int(db.scalar(select(func.count()).select_from(Document)) or 0)
+def get_dashboard_stats(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DashboardStatsResponse:
+    """Return aggregate processing KPIs and class distribution for the current user."""
+    owner_filter = Document.user_id == current_user.id
+
+    total = int(db.scalar(select(func.count()).select_from(Document).where(owner_filter)) or 0)
     processed = int(
         db.scalar(
             select(func.count())
             .select_from(Document)
-            .where(Document.status == DocumentStatus.COMPLETED.value)
+            .where(owner_filter, Document.status == DocumentStatus.COMPLETED.value)
         )
         or 0
     )
@@ -37,13 +44,14 @@ def get_dashboard_stats(db: Session = Depends(get_db)) -> DashboardStatsResponse
             select(func.count())
             .select_from(Document)
             .where(
+                owner_filter,
                 Document.status.in_(
                     [
                         DocumentStatus.UPLOADED.value,
                         DocumentStatus.QUEUED.value,
                         DocumentStatus.PROCESSING.value,
                     ]
-                )
+                ),
             )
         )
         or 0
@@ -52,19 +60,19 @@ def get_dashboard_stats(db: Session = Depends(get_db)) -> DashboardStatsResponse
         db.scalar(
             select(func.count())
             .select_from(Document)
-            .where(Document.status == DocumentStatus.FAILED.value)
+            .where(owner_filter, Document.status == DocumentStatus.FAILED.value)
         )
         or 0
     )
     avg_time = db.scalar(
         select(func.avg(Document.processing_time_ms)).where(
-            Document.processing_time_ms.is_not(None)
+            owner_filter, Document.processing_time_ms.is_not(None)
         )
     )
 
     type_rows = db.execute(
         select(Document.predicted_doc_type, func.count())
-        .where(Document.predicted_doc_type.is_not(None))
+        .where(owner_filter, Document.predicted_doc_type.is_not(None))
         .group_by(Document.predicted_doc_type)
     ).all()
     by_doc_type = {str(doc_type): int(count) for doc_type, count in type_rows}

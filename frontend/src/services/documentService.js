@@ -75,6 +75,29 @@ export async function getDashboardStats() {
   return response.data;
 }
 
+export async function fetchDocumentFileBlob(documentId) {
+  const response = await apiClient.get(`/documents/${documentId}/file`, {
+    responseType: "blob",
+  });
+  return response.data;
+}
+
+export async function downloadDocumentExport(documentId, format, baseFilename) {
+  const response = await apiClient.get(
+    `/documents/${documentId}/export/${format}`,
+    { responseType: "blob" }
+  );
+  const url = window.URL.createObjectURL(response.data);
+  const link = window.document.createElement("a");
+  const stem = (baseFilename || "document").replace(/\.[^.]+$/, "");
+  link.href = url;
+  link.download = `${stem}_extracted.${format}`;
+  window.document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 export function getDocumentFileUrl(documentId) {
   return `${API_BASE}/documents/${documentId}/file`;
 }

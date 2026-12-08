@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "dev-only-insecure-secret-change-in-production"
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60
+    rate_limit_enabled: bool = True
 
     # Upload & Storage
     storage_backend: Literal["local"] = "local"

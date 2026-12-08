@@ -80,6 +80,11 @@ class ServiceUnavailableError(AppError):
     error_code = "service_unavailable"
 
 
+class RateLimitExceededError(AppError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    error_code = "rate_limit_exceeded"
+
+
 def _build_error_payload(
     *,
     code: str,
