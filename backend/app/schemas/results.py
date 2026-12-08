@@ -65,3 +65,12 @@ class ExtractedFieldResponse(ORMBaseSchema):
     source_page: int | None = None
     extractor_version: str
     created_at: datetime
+
+
+class DocumentExtractionResponse(BaseModel):
+    document_id: uuid.UUID
+    document_type: str | None = None
+    field_count: int
+    valid_field_count: int
+    missing_required_fields: list[str]
+    fields: list[ExtractedFieldResponse]

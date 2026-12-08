@@ -19,10 +19,12 @@ from app.schemas.document import (
 )
 from app.schemas.results import (
     ClassificationResultResponse,
+    DocumentExtractionResponse,
     DocumentOCRResponse,
+    ExtractedFieldResponse,
     OCRResultResponse,
 )
-from app.services import classification_service, document_service, ocr_service
+from app.services import classification_service, document_service, extraction_service, ocr_service
 from app.services.storage_service import StorageBackend, get_storage_backend
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -213,3 +215,44 @@ def get_document_classification_endpoint(
     """Retrieve the latest ML classification result for a document."""
     result = classification_service.get_document_classification(db=db, document_id=document_id)
     return ClassificationResultResponse.model_validate(result)
+
+
+def _format_extraction_response(document, rows, missing_required) -> DocumentExtractionResponse:
+    field_dtos = [ExtractedFieldResponse.model_validate(row) for row in rows]
+    valid_count = sum(1 for f in field_dtos if f.is_valid)
+    return DocumentExtractionResponse(
+        document_id=document.id,
+        document_type=document.predicted_doc_type,
+        field_count=len(field_dtos),
+        valid_field_count=valid_count,
+        missing_required_fields=missing_required,
+        fields=field_dtos,
+    )
+
+
+@router.post("/{document_id}/extraction", response_model=DocumentExtractionResponse)
+def extract_document_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> DocumentExtractionResponse:
+    """Run document-specific information extraction and validation."""
+    document, rows, missing_required = extraction_service.extract_document_fields(
+        db=db,
+        document_id=document_id,
+        settings=settings,
+    )
+    return _format_extraction_response(document, rows, missing_required)
+
+
+@router.get("/{document_id}/extraction", response_model=DocumentExtractionResponse)
+def get_document_extraction_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> DocumentExtractionResponse:
+    """Retrieve stored extracted fields and validation metadata for a document."""
+    document, rows, missing_required = extraction_service.get_document_extraction(
+        db=db,
+        document_id=document_id,
+    )
+    return _format_extraction_response(document, rows, missing_required)
