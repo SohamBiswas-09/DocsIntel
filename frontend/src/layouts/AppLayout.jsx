@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { FileSearch, Upload, LayoutDashboard } from "lucide-react";
+import { FileSearch, Upload, LayoutDashboard, History } from "lucide-react";
 
 export default function AppLayout() {
   const linkClass = ({ isActive }) =>
@@ -12,7 +12,7 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5">
             <FileSearch className="h-6 w-6 text-indigo-600" />
             <span className="text-lg font-semibold text-slate-900">
@@ -28,10 +28,14 @@ export default function AppLayout() {
               <Upload className="h-4 w-4" />
               Upload
             </NavLink>
+            <NavLink to="/history" className={linkClass}>
+              <History className="h-4 w-4" />
+              History
+            </NavLink>
           </nav>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto px-6 py-8">
+      <main className="max-w-7xl mx-auto px-6 py-8">
         <Outlet />
       </main>
     </div>

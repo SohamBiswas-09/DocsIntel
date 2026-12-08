@@ -28,6 +28,7 @@ from app.schemas.results import (
 from app.services import (
     classification_service,
     document_service,
+    export_service,
     extraction_service,
     job_service,
     ocr_service,
@@ -292,3 +293,33 @@ def list_document_jobs_endpoint(
     """List processing job history for a document ordered newest-first."""
     jobs = job_service.list_document_jobs(db=db, document_id=document_id)
     return [JobResponse.model_validate(j) for j in jobs]
+
+
+@router.get("/{document_id}/export/json")
+def export_document_json_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Export extracted document fields as a downloadable JSON file."""
+    import json
+
+    payload, filename = export_service.build_json_export(db=db, document_id=document_id)
+    return Response(
+        content=json.dumps(payload, indent=2, ensure_ascii=False),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{document_id}/export/csv")
+def export_document_csv_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Export extracted document fields as a downloadable CSV file."""
+    csv_text, filename = export_service.build_csv_export(db=db, document_id=document_id)
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
