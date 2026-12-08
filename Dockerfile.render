@@ -1,0 +1,45 @@
+# Single-container Render deployment image (FastAPI API + Embedded ML Worker + Pre-trained Classifier)
+FROM python:3.11-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 \
+    libgl1 \
+    libgomp1 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY backend/requirements.txt /app/requirements.txt
+RUN pip install --upgrade pip && pip install -r /app/requirements.txt
+
+COPY backend/alembic.ini /app/alembic.ini
+COPY backend/alembic /app/alembic
+COPY backend/app /app/app
+COPY backend/docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY scripts /app/scripts
+
+# Pre-generate synthetic dataset and bake baseline TF-IDF+LR classifier into the image
+# so Render cold-starts are fast and immediately ready for inference.
+RUN python /app/scripts/generate_dataset.py \
+    && python /app/scripts/train_classifier.py \
+        --model tfidf_logreg \
+        --data-dir /app/data/processed \
+        --artifact-dir /app/artifacts/classifier \
+    && rm -rf /app/data/processed
+
+RUN chmod +x /app/docker-entrypoint.sh \
+    && useradd --create-home --shell /bin/sh appuser \
+    && mkdir -p /app/storage /app/artifacts \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
+EXPOSE 10000
+
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

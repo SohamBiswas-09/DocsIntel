@@ -46,7 +46,26 @@ WORKER_MAX_ATTEMPTS=3
 
 ---
 
-## 3. Deploying with Production Docker Compose
+## 3. One-Click Deployment on Render (Free Tier Blueprint)
+
+This repository includes [render.yaml](../render.yaml) and [Dockerfile.render](../Dockerfile.render) configured for Render's free tier:
+- **`docintel-db`**: Managed PostgreSQL database (`free` plan).
+- **`docintel-api`**: Docker Web Service running FastAPI + an embedded background ML worker (`ENABLE_EMBEDDED_WORKER=true`) with the baseline `tfidf_logreg` model pre-baked into the image for fast cold starts and `MAX_PDF_PAGES=5` for 512 MB RAM safety.
+- **`docintel-web`**: Static Site serving the Vite + React bundle with SPA `/* -> /index.html` rewrite.
+
+### Steps
+1. Sign in to [Render](https://dashboard.render.com/) and click **New + → Blueprint**.
+2. Connect your GitHub repository `SohamBiswas-09/DocsHunt` (branch `main`).
+3. Render reads `render.yaml` and provisions `docintel-db`, `docintel-api`, and `docintel-web` automatically.
+4. Once both web services finish building, check their assigned URLs:
+   - If Render appended a random suffix (e.g. `https://docintel-web-xxxx.onrender.com` or `https://docintel-api-xxxx.onrender.com`), update:
+     - `CORS_ORIGINS` on `docintel-api` to your exact `docintel-web` URL.
+     - `VITE_API_BASE_URL` on `docintel-web` to `https://<your-api-host>/api`, then trigger a manual redeploy of `docintel-web`.
+5. Note: Free Render services sleep after 15 minutes of inactivity; the first request after sleep takes ~30–60s to wake up.
+
+---
+
+## 4. Deploying with Production Docker Compose
 
 ```bash
 # Start API, 2 ML worker replicas, and Nginx frontend against managed PostgreSQL

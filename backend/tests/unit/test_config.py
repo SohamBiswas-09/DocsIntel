@@ -55,3 +55,11 @@ def test_production_accepts_valid_hardened_settings() -> None:
         cors_origins="https://docintel.example.com",
     )
     assert cfg.app_env == "production"
+
+
+def test_render_postgres_urls_normalized_for_psycopg() -> None:
+    cfg1 = Settings(app_env="testing", database_url="postgres://user:pw@host:5432/db")
+    assert cfg1.database_url == "postgresql+psycopg://user:pw@host:5432/db"
+
+    cfg2 = Settings(app_env="testing", database_url="postgresql://user:pw@host:5432/db")
+    assert cfg2.database_url == "postgresql+psycopg://user:pw@host:5432/db"

@@ -60,8 +60,19 @@ class Settings(BaseSettings):
     confidence_review_threshold: float = Field(default=0.70, ge=0.0, le=1.0)
 
     # Worker
+    enable_embedded_worker: bool = False
     worker_poll_interval_seconds: float = Field(default=2.0, gt=0.0)
     worker_max_attempts: int = Field(default=3, ge=1, le=10)
+
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Normalize postgres:// or postgresql:// URLs (e.g. Render) for psycopg v3."""
+        if value.startswith("postgres://"):
+            return "postgresql+psycopg://" + value[len("postgres://") :]
+        if value.startswith("postgresql://"):
+            return "postgresql+psycopg://" + value[len("postgresql://") :]
+        return value
 
     @field_validator("log_level")
     @classmethod
