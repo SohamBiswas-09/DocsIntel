@@ -1,0 +1,57 @@
+{
+  "benchmarked_at": "2026-12-08T08:24:30.327379+00:00",
+  "environment": {
+    "os": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.15",
+    "cpu_count_logical": 16,
+    "ocr_engine": "rapidocr_ppocrv4 v1.4.4",
+    "classifier": "tfidf_logreg v1.0"
+  },
+  "benchmarks": [
+    {
+      "pages": 1,
+      "pdf_size_bytes": 2267,
+      "pdf_render_ms": 18.47,
+      "preprocess_ms": 2.56,
+      "ocr_ms": 2434.04,
+      "classification_ms": 9.44,
+      "extraction_validation_ms": 0.72,
+      "total_ms": 2465.27,
+      "pages_per_second": 0.406,
+      "rss_before_mb": 278.14,
+      "rss_after_mb": 296.12,
+      "predicted_class": "invoice",
+      "extracted_field_count": 9
+    },
+    {
+      "pages": 5,
+      "pdf_size_bytes": 6362,
+      "pdf_render_ms": 49.64,
+      "preprocess_ms": 19.19,
+      "ocr_ms": 13099.85,
+      "classification_ms": 9.53,
+      "extraction_validation_ms": 0.84,
+      "total_ms": 13179.21,
+      "pages_per_second": 0.379,
+      "rss_before_mb": 278.19,
+      "rss_after_mb": 332.92,
+      "predicted_class": "invoice",
+      "extracted_field_count": 9
+    },
+    {
+      "pages": 10,
+      "pdf_size_bytes": 11496,
+      "pdf_render_ms": 102.05,
+      "preprocess_ms": 32.33,
+      "ocr_ms": 22959.14,
+      "classification_ms": 10.03,
+      "extraction_validation_ms": 0.85,
+      "total_ms": 23104.6,
+      "pages_per_second": 0.433,
+      "rss_before_mb": 279.13,
+      "rss_after_mb": 377.82,
+      "predicted_class": "invoice",
+      "extracted_field_count": 9
+    }
+  ]
+}
