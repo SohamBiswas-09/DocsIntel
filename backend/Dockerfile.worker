@@ -1,0 +1,28 @@
+FROM python:3.11-slim AS worker
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 \
+    libgl1 \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY backend/requirements.txt /app/requirements.txt
+RUN pip install --upgrade pip && pip install -r /app/requirements.txt
+
+COPY backend/app /app/app
+COPY scripts /app/scripts
+
+RUN useradd --create-home --shell /bin/sh appuser \
+    && mkdir -p /app/storage /app/artifacts /app/data/processed \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
+# Ensure baseline classifier artifact exists if volume is freshly initialized, then start worker
+CMD ["sh", "-c", "if [ ! -f /app/artifacts/classifier/tfidf_logreg/model.joblib ]; then python /app/scripts/generate_dataset.py && python /app/scripts/train_classifier.py --model tfidf_logreg --data-dir /app/data/processed --artifact-dir /app/artifacts/classifier; fi && exec python -m app.worker.runner"]

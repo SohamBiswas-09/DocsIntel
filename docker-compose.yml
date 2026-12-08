@@ -17,5 +17,71 @@ services:
       timeout: 5s
       retries: 5
 
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: docintel-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-docintel}:${POSTGRES_PASSWORD:-docintel_dev_password}@postgres:5432/${POSTGRES_DB:-docintel_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-in-production-secret-key-32chars}
+      STORAGE_DIR: /app/storage
+      OCR_ENGINE: ${OCR_ENGINE:-rapidocr}
+      CLASSIFIER_BACKEND: ${CLASSIFIER_BACKEND:-tfidf}
+      CLASSIFIER_ARTIFACT_DIR: /app/artifacts/classifier
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - uploads_data:/app/storage
+      - ml_artifacts:/app/artifacts
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.worker
+    container_name: docintel-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-docintel}:${POSTGRES_PASSWORD:-docintel_dev_password}@postgres:5432/${POSTGRES_DB:-docintel_db}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-in-production-secret-key-32chars}
+      STORAGE_DIR: /app/storage
+      OCR_ENGINE: ${OCR_ENGINE:-rapidocr}
+      PREPROCESSING_STRATEGY: ${PREPROCESSING_STRATEGY:-raw}
+      CLASSIFIER_BACKEND: ${CLASSIFIER_BACKEND:-tfidf}
+      CLASSIFIER_ARTIFACT_DIR: /app/artifacts/classifier
+      WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-2.0}
+    volumes:
+      - uploads_data:/app/storage
+      - ml_artifacts:/app/artifacts
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: docintel-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
 volumes:
   postgres_data:
+  uploads_data:
+  ml_artifacts:
