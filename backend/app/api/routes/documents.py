@@ -17,6 +17,7 @@ from app.schemas.document import (
     DocumentResponse,
     DocumentUploadResponse,
 )
+from app.schemas.job import JobResponse
 from app.schemas.results import (
     ClassificationResultResponse,
     DocumentExtractionResponse,
@@ -24,7 +25,13 @@ from app.schemas.results import (
     ExtractedFieldResponse,
     OCRResultResponse,
 )
-from app.services import classification_service, document_service, extraction_service, ocr_service
+from app.services import (
+    classification_service,
+    document_service,
+    extraction_service,
+    job_service,
+    ocr_service,
+)
 from app.services.storage_service import StorageBackend, get_storage_backend
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -256,3 +263,32 @@ def get_document_extraction_endpoint(
         document_id=document_id,
     )
     return _format_extraction_response(document, rows, missing_required)
+
+
+@router.post(
+    "/{document_id}/reprocess",
+    response_model=JobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def reprocess_document_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> JobResponse:
+    """Enqueue a new background processing job for an existing document."""
+    job = job_service.enqueue_reprocess_job(
+        db=db,
+        document_id=document_id,
+        max_attempts=settings.worker_max_attempts,
+    )
+    return JobResponse.model_validate(job)
+
+
+@router.get("/{document_id}/jobs", response_model=list[JobResponse])
+def list_document_jobs_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> list[JobResponse]:
+    """List processing job history for a document ordered newest-first."""
+    jobs = job_service.list_document_jobs(db=db, document_id=document_id)
+    return [JobResponse.model_validate(j) for j in jobs]
