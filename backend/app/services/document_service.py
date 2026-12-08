@@ -169,10 +169,13 @@ def delete_document(
     storage: StorageBackend,
     user_id: uuid.UUID | None = None,
 ) -> None:
-    """Delete a document record and its stored binary file."""
+    """Delete a document record, its rendered pages, and its stored binary file."""
     document = get_document(db=db, document_id=document_id, user_id=user_id)
     storage_key = document.storage_path
+    page_keys = [page.image_path for page in document.pages]
     db.delete(document)
     db.commit()
     storage.delete(storage_key)
+    for page_key in page_keys:
+        storage.delete(page_key)
     logger.info("Document deleted", extra={"document_id": str(document_id)})

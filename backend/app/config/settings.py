@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     max_pdf_pages: int = Field(default=10, ge=1, le=100)
 
     # ML / OCR Pipeline
-    ocr_engine: str = "paddleocr"
+    ocr_engine: str = "rapidocr"
     preprocessing_strategy: str = "raw"
     classifier_backend: str = "tfidf"
     classifier_artifact_dir: str = "./artifacts/classifier"

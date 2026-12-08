@@ -19,6 +19,7 @@ class OCRResultResponse(ORMBaseSchema):
     id: uuid.UUID
     document_id: uuid.UUID
     page_id: uuid.UUID | None = None
+    page_number: int | None = None
     engine_name: str
     engine_version: str
     raw_text: str
@@ -26,6 +27,14 @@ class OCRResultResponse(ORMBaseSchema):
     avg_confidence: float | None = None
     processing_time_ms: int | None = None
     created_at: datetime
+
+
+class DocumentOCRResponse(BaseModel):
+    document_id: uuid.UUID
+    page_count: int
+    avg_confidence: float
+    full_text: str
+    pages: list[OCRResultResponse]
 
 
 class ClassificationResultResponse(ORMBaseSchema):

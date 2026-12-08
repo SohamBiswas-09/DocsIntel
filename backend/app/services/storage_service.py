@@ -16,6 +16,10 @@ class StorageBackend(ABC):
         """Persist raw bytes and return a relative storage key."""
 
     @abstractmethod
+    def save_page_image(self, *, document_id: uuid.UUID, page_number: int, data: bytes) -> str:
+        """Persist a rendered page PNG and return its relative storage key."""
+
+    @abstractmethod
     def read_bytes(self, storage_key: str) -> bytes:
         """Read file contents by storage key."""
 
@@ -49,6 +53,13 @@ class LocalStorageBackend(StorageBackend):
     def save(self, *, document_id: uuid.UUID, extension: str, data: bytes) -> str:
         clean_ext = extension if extension.startswith(".") else f".{extension}"
         relative_key = f"uploads/{document_id}{clean_ext.lower()}"
+        target = self._safe_resolve(relative_key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        return relative_key
+
+    def save_page_image(self, *, document_id: uuid.UUID, page_number: int, data: bytes) -> str:
+        relative_key = f"pages/{document_id}_p{page_number}.png"
         target = self._safe_resolve(relative_key)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)

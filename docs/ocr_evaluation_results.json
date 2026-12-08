@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-08T07:20:05.401457+00:00",
+  "note": "Synthetic benchmark images (clean + rotated/noisy/low-contrast)",
+  "engine_name": "rapidocr_ppocrv4",
+  "engine_version": "1.4.4",
+  "results": {
+    "synthetic_clean": {
+      "raw": {
+        "cer": 0.0,
+        "wer": 0.0,
+        "avg_confidence": 0.9879,
+        "token_count": 8,
+        "preprocess_time_ms": 0,
+        "ocr_time_ms": 1556
+      },
+      "light": {
+        "cer": 0.0,
+        "wer": 0.0,
+        "avg_confidence": 0.9902,
+        "token_count": 8,
+        "preprocess_time_ms": 59,
+        "ocr_time_ms": 1351
+      },
+      "deskew_denoise": {
+        "cer": 0.0,
+        "wer": 0.0,
+        "avg_confidence": 0.9879,
+        "token_count": 8,
+        "preprocess_time_ms": 14,
+        "ocr_time_ms": 1680
+      },
+      "binarized": {
+        "cer": 0.0,
+        "wer": 0.0,
+        "avg_confidence": 0.9938,
+        "token_count": 8,
+        "preprocess_time_ms": 16,
+        "ocr_time_ms": 1612
+      }
+    },
+    "synthetic_degraded": {
+      "raw": {
+        "cer": 0.0,
+        "wer": 0.0,
+        "avg_confidence": 0.9898,
+        "token_count": 8,
+        "preprocess_time_ms": 1,
+        "ocr_time_ms": 1985
+      },
+      "light": {
+        "cer": 0.0,
+        "wer": 0.0,
+        "avg_confidence": 0.985,
+        "token_count": 8,
+        "preprocess_time_ms": 6,
+        "ocr_time_ms": 2143
+      },
+      "deskew_denoise": {
+        "cer": 0.0546,
+        "wer": 0.6667,
+        "avg_confidence": 0.9764,
+        "token_count": 8,
+        "preprocess_time_ms": 21,
+        "ocr_time_ms": 2172
+      },
+      "binarized": {
+        "cer": 0.0,
+        "wer": 0.0,
+        "avg_confidence": 0.9899,
+        "token_count": 8,
+        "preprocess_time_ms": 20,
+        "ocr_time_ms": 2229
+      }
+    }
+  }
+}

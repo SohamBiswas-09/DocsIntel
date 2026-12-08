@@ -7,13 +7,16 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.db import get_db
 from app.config.settings import Settings, get_settings
+from app.ml.ocr.base import OCREngine
+from app.ml.ocr.factory import get_ocr_engine
 from app.schemas.common import PaginatedResponse
 from app.schemas.document import (
     DocumentDetailResponse,
     DocumentResponse,
     DocumentUploadResponse,
 )
-from app.services import document_service
+from app.schemas.results import DocumentOCRResponse, OCRResultResponse
+from app.services import document_service, ocr_service
 from app.services.storage_service import StorageBackend, get_storage_backend
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -22,6 +25,11 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 def get_storage(settings: Settings = Depends(get_settings)) -> StorageBackend:
     """Dependency providing the configured document storage backend."""
     return get_storage_backend(settings)
+
+
+def get_ocr(settings: Settings = Depends(get_settings)) -> OCREngine:
+    """Dependency providing the configured OCR engine."""
+    return get_ocr_engine(settings.ocr_engine)
 
 
 @router.post(
@@ -111,3 +119,59 @@ def delete_document_endpoint(
     """Delete a document, its child records, and its stored file."""
     document_service.delete_document(db=db, document_id=document_id, storage=storage)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _format_ocr_response(document_id: uuid.UUID, rows) -> DocumentOCRResponse:
+    page_dtos: list[OCRResultResponse] = []
+    confidences: list[float] = []
+    texts: list[str] = []
+
+    for row in rows:
+        dto = OCRResultResponse.model_validate(row)
+        dto.page_number = row.page.page_number if row.page is not None else None
+        page_dtos.append(dto)
+        if row.avg_confidence is not None:
+            confidences.append(row.avg_confidence)
+        if row.raw_text:
+            texts.append(row.raw_text)
+
+    avg_conf = round(sum(confidences) / len(confidences), 4) if confidences else 0.0
+    return DocumentOCRResponse(
+        document_id=document_id,
+        page_count=len(page_dtos),
+        avg_confidence=avg_conf,
+        full_text="\n\n".join(texts),
+        pages=page_dtos,
+    )
+
+
+@router.post("/{document_id}/ocr", response_model=DocumentOCRResponse)
+def run_document_ocr_endpoint(
+    document_id: uuid.UUID,
+    strategy: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: StorageBackend = Depends(get_storage),
+    ocr_engine: OCREngine = Depends(get_ocr),
+) -> DocumentOCRResponse:
+    """Run OCR on an uploaded document and persist structured results."""
+    chosen_strategy = strategy or settings.preprocessing_strategy
+    rows = ocr_service.run_ocr_for_document(
+        db=db,
+        document_id=document_id,
+        storage=storage,
+        ocr_engine=ocr_engine,
+        preprocessing_strategy=chosen_strategy,
+        max_pages=settings.max_pdf_pages,
+    )
+    return _format_ocr_response(document_id, rows)
+
+
+@router.get("/{document_id}/ocr", response_model=DocumentOCRResponse)
+def get_document_ocr_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> DocumentOCRResponse:
+    """Retrieve stored structured OCR results for a document."""
+    rows = ocr_service.get_document_ocr_results(db=db, document_id=document_id)
+    return _format_ocr_response(document_id, rows)
