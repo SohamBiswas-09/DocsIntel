@@ -20,6 +20,7 @@ from app.core.logging import configure_logging, request_id_ctx
 from app.db.session import get_session_factory
 from app.ml.classification.factory import get_classifier
 from app.ml.ocr.factory import get_ocr_engine
+from app.services import job_service
 from app.services.storage_service import get_storage_backend
 from app.worker.runner import default_worker_id, run_once
 
@@ -33,6 +34,8 @@ def _start_embedded_worker(cfg: Settings, stop_event: threading.Event) -> thread
         worker_id = f"embedded-{default_worker_id()}"
         logger.info("Embedded ML worker thread started", extra={"worker_id": worker_id})
         session_factory = get_session_factory()
+        with session_factory() as db:
+            job_service.recover_stale_running_jobs(db=db)
         storage = get_storage_backend(cfg)
         ocr_engine = get_ocr_engine(cfg.ocr_engine)
         classifier = get_classifier(cfg.classifier_backend, cfg.classifier_artifact_dir)

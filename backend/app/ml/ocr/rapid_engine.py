@@ -42,27 +42,46 @@ class RapidOCREngine(OCREngine):
                 raise ServiceUnavailableError(
                     "rapidocr-onnxruntime is not installed in this environment"
                 ) from exc
-            self._engine = RapidOCR()
+            # Restrict ONNX Runtime thread count to keep peak RSS well under 512MB
+            self._engine = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
         return self._engine
 
     def extract_page(self, image: np.ndarray, *, page_number: int = 1) -> OCRPageResult:
+        import cv2
+
         start = time.perf_counter()
         height, width = image.shape[:2]
         engine = self._get_engine()
 
+        # Downscale very large scans before ONNX inference to cap peak memory
+        work_image = image
+        longest = max(height, width)
+        scale = 1.0
+        if longest > 1600:
+            scale = 1600.0 / float(longest)
+            work_image = cv2.resize(
+                image,
+                (max(1, int(round(width * scale))), max(1, int(round(height * scale)))),
+                interpolation=cv2.INTER_AREA,
+            )
+
         # RapidOCR accepts RGB/BGR NumPy arrays and returns (results, elapse)
-        raw_results, _ = engine(image)
+        raw_results, _ = engine(work_image)
         tokens: list[OCRToken] = []
 
         if raw_results:
+            inv_scale = 1.0 / scale
             for entry in raw_results:
                 polygon, text, score = entry[0], str(entry[1]).strip(), float(entry[2])
                 if not text:
                     continue
+                bbox = polygon_to_bbox(polygon)
+                if scale < 1.0:
+                    bbox = [round(v * inv_scale, 2) for v in bbox]
                 tokens.append(
                     OCRToken(
                         text=text,
-                        bbox=polygon_to_bbox(polygon),
+                        bbox=bbox,
                         confidence=round(score, 4),
                     )
                 )

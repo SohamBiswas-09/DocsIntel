@@ -125,3 +125,37 @@ def claim_next_queued_job(*, db: Session, worker_id: str) -> ProcessingJob | Non
     db.commit()
     db.refresh(job)
     return job
+
+
+def recover_stale_running_jobs(*, db: Session) -> int:
+    """Re-queue or fail jobs orphaned in 'running' state after a worker crash/restart."""
+    stale_jobs = list(
+        db.scalars(
+            select(ProcessingJob).where(ProcessingJob.status == JobStatus.RUNNING.value)
+        ).all()
+    )
+    if not stale_jobs:
+        return 0
+
+    for job in stale_jobs:
+        doc = db.get(Document, job.document_id)
+        if job.attempts < job.max_attempts:
+            job.status = JobStatus.QUEUED.value
+            job.current_stage = "requeued_after_restart"
+            if doc is not None:
+                doc.status = DocumentStatus.QUEUED.value
+        else:
+            job.status = JobStatus.FAILED.value
+            job.current_stage = "failed_worker_restart"
+            job.error_type = "WorkerRestartError"
+            job.error_message = "Worker restarted unexpectedly while processing this document."
+            job.completed_at = utc_now()
+            if doc is not None:
+                doc.status = DocumentStatus.FAILED.value
+                doc.error_message = job.error_message
+
+    db.commit()
+    logger.warning(
+        "Recovered stale running jobs on worker startup", extra={"count": len(stale_jobs)}
+    )
+    return len(stale_jobs)
