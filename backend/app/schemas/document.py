@@ -33,3 +33,9 @@ class DocumentResponse(ORMBaseSchema):
 
 class DocumentDetailResponse(DocumentResponse):
     pages: list[DocumentPageResponse] = []
+
+
+class DocumentUploadResponse(ORMBaseSchema):
+    document: DocumentResponse
+    job_id: uuid.UUID
+    status: str

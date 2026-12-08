@@ -1,6 +1,7 @@
 """Shared pytest fixtures for isolated DB and FastAPI testing."""
 
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -17,13 +18,16 @@ from app.main import create_app
 
 
 @pytest.fixture
-def test_settings() -> Settings:
-    """Return isolated testing configuration using in-memory SQLite."""
+def test_settings(tmp_path: Path) -> Settings:
+    """Return isolated testing configuration using in-memory SQLite and temp storage."""
     return Settings(
         app_env="testing",
         database_url="sqlite:///:memory:",
         cors_origins="http://localhost:5173",
         log_level="WARNING",
+        storage_dir=str(tmp_path / "storage"),
+        max_upload_mb=2,
+        max_pdf_pages=5,
     )
 
 

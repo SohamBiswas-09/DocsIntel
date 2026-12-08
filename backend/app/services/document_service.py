@@ -1,0 +1,178 @@
+"""Domain service for document upload, listing, retrieval, and deletion."""
+
+import hashlib
+import logging
+import uuid
+
+from fastapi import UploadFile
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.config.settings import Settings
+from app.core.exceptions import NotFoundError, PayloadTooLargeError
+from app.models.document import Document, DocumentStatus
+from app.models.job import JobStatus, ProcessingJob
+from app.services.file_validation import validate_uploaded_file
+from app.services.storage_service import StorageBackend
+
+logger = logging.getLogger(__name__)
+
+_READ_CHUNK_BYTES = 1024 * 1024  # 1 MiB streaming chunks
+
+
+async def _read_upload_with_limit(upload: UploadFile, max_bytes: int) -> bytes:
+    """Read an uploaded file in chunks, aborting immediately if it exceeds max_bytes."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            max_mb = round(max_bytes / (1024 * 1024), 2)
+            raise PayloadTooLargeError(f"File exceeds maximum allowed size of {max_mb} MB")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+async def upload_document(
+    *,
+    db: Session,
+    upload: UploadFile,
+    settings: Settings,
+    storage: StorageBackend,
+    user_id: uuid.UUID | None = None,
+) -> tuple[Document, ProcessingJob]:
+    """Validate, persist, and enqueue an uploaded document."""
+    raw_bytes = await _read_upload_with_limit(upload, max_bytes=settings.max_upload_bytes)
+    validated = validate_uploaded_file(
+        filename=upload.filename,
+        data=raw_bytes,
+        max_upload_bytes=settings.max_upload_bytes,
+        max_pdf_pages=settings.max_pdf_pages,
+    )
+
+    sha256_hash = hashlib.sha256(raw_bytes).hexdigest()
+    document_id = uuid.uuid4()
+    storage_key = storage.save(
+        document_id=document_id,
+        extension=validated.extension,
+        data=raw_bytes,
+    )
+
+    try:
+        document = Document(
+            id=document_id,
+            user_id=user_id,
+            original_filename=validated.sanitized_filename,
+            storage_path=storage_key,
+            mime_type=validated.mime_type,
+            file_size_bytes=validated.file_size_bytes,
+            page_count=validated.page_count,
+            sha256_hash=sha256_hash,
+            status=DocumentStatus.QUEUED.value,
+        )
+        job = ProcessingJob(
+            document_id=document_id,
+            status=JobStatus.QUEUED.value,
+            current_stage="queued",
+            max_attempts=settings.worker_max_attempts,
+        )
+        db.add(document)
+        db.add(job)
+        db.commit()
+        db.refresh(document)
+        db.refresh(job)
+    except Exception:
+        db.rollback()
+        storage.delete(storage_key)
+        raise
+
+    logger.info(
+        "Document uploaded and queued",
+        extra={
+            "document_id": str(document.id),
+            "job_id": str(job.id),
+            "mime_type": document.mime_type,
+            "file_size_bytes": document.file_size_bytes,
+            "page_count": document.page_count,
+        },
+    )
+    return document, job
+
+
+def list_documents(
+    *,
+    db: Session,
+    status_filter: str | None = None,
+    doc_type: str | None = None,
+    page: int = 1,
+    limit: int = 20,
+    user_id: uuid.UUID | None = None,
+) -> tuple[list[Document], int]:
+    """Return paginated documents ordered newest-first."""
+    stmt = select(Document)
+    count_stmt = select(func.count()).select_from(Document)
+
+    if user_id is not None:
+        stmt = stmt.where(Document.user_id == user_id)
+        count_stmt = count_stmt.where(Document.user_id == user_id)
+    if status_filter:
+        stmt = stmt.where(Document.status == status_filter)
+        count_stmt = count_stmt.where(Document.status == status_filter)
+    if doc_type:
+        stmt = stmt.where(Document.predicted_doc_type == doc_type)
+        count_stmt = count_stmt.where(Document.predicted_doc_type == doc_type)
+
+    total = db.scalar(count_stmt) or 0
+    offset = (page - 1) * limit
+    items = list(
+        db.scalars(stmt.order_by(Document.created_at.desc()).offset(offset).limit(limit)).all()
+    )
+    return items, int(total)
+
+
+def get_document(
+    *,
+    db: Session,
+    document_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
+) -> Document:
+    """Fetch a single document with pages or raise NotFoundError."""
+    stmt = select(Document).options(selectinload(Document.pages)).where(Document.id == document_id)
+    if user_id is not None:
+        stmt = stmt.where(Document.user_id == user_id)
+    document = db.scalar(stmt)
+    if document is None:
+        raise NotFoundError(f"Document '{document_id}' not found")
+    return document
+
+
+def get_document_file_bytes(
+    *,
+    db: Session,
+    document_id: uuid.UUID,
+    storage: StorageBackend,
+    user_id: uuid.UUID | None = None,
+) -> tuple[bytes, str, str]:
+    """Return raw file bytes, MIME type, and sanitized filename for a document."""
+    document = get_document(db=db, document_id=document_id, user_id=user_id)
+    content = storage.read_bytes(document.storage_path)
+    return content, document.mime_type, document.original_filename
+
+
+def delete_document(
+    *,
+    db: Session,
+    document_id: uuid.UUID,
+    storage: StorageBackend,
+    user_id: uuid.UUID | None = None,
+) -> None:
+    """Delete a document record and its stored binary file."""
+    document = get_document(db=db, document_id=document_id, user_id=user_id)
+    storage_key = document.storage_path
+    db.delete(document)
+    db.commit()
+    storage.delete(storage_key)
+    logger.info("Document deleted", extra={"document_id": str(document_id)})

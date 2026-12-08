@@ -7,6 +7,7 @@ import uuid
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.documents import router as documents_router
 from app.api.routes.health import router as health_router
 from app.config.settings import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(application)
     application.include_router(health_router, prefix="/api")
+    application.include_router(documents_router, prefix="/api")
 
     return application
 
