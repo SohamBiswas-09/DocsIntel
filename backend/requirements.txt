@@ -14,7 +14,12 @@ psycopg[binary]>=3.2.3,<4.0.0
 Pillow>=10.4.0,<14.0.0
 pymupdf>=1.24.10,<3.0.0
 opencv-python-headless>=4.10.0,<5.0.0
-rapidocr-onnxruntime>=1.4.0,<2.0.0
+rapidocr-onnxruntime>=1.4.4,<2.0.0
+
+# Machine Learning
+scikit-learn>=1.5.2,<2.0.0
+joblib>=1.4.2,<2.0.0
+pandas>=2.2.3,<3.0.0
 
 # Development, Linting & Testing
 pytest>=8.3.3,<9.0.0

@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     preprocessing_strategy: str = "raw"
     classifier_backend: str = "tfidf"
     classifier_artifact_dir: str = "./artifacts/classifier"
+    classifier_confidence_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
     confidence_high_threshold: float = Field(default=0.90, ge=0.0, le=1.0)
     confidence_review_threshold: float = Field(default=0.70, ge=0.0, le=1.0)
 

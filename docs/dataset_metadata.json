@@ -1,0 +1,38 @@
+{
+  "dataset_version": "synthetic_v1",
+  "generated_at": "2026-12-08T07:27:20.440408+00:00",
+  "is_synthetic": true,
+  "notes": "Controlled synthetic dataset with disjoint entity vocabularies across splits and simulated OCR character noise (2%-14% noise rate).",
+  "splits": {
+    "train": {
+      "count": 600,
+      "class_distribution": {
+        "certificate": 84,
+        "invoice": 150,
+        "other": 108,
+        "receipt": 138,
+        "resume": 120
+      }
+    },
+    "val": {
+      "count": 200,
+      "class_distribution": {
+        "certificate": 28,
+        "invoice": 50,
+        "other": 36,
+        "receipt": 46,
+        "resume": 40
+      }
+    },
+    "test": {
+      "count": 200,
+      "class_distribution": {
+        "certificate": 28,
+        "invoice": 50,
+        "other": 36,
+        "receipt": 46,
+        "resume": 40
+      }
+    }
+  }
+}

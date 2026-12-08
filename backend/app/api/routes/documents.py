@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.db import get_db
 from app.config.settings import Settings, get_settings
+from app.ml.classification.base import BaseClassifier
+from app.ml.classification.factory import get_classifier
 from app.ml.ocr.base import OCREngine
 from app.ml.ocr.factory import get_ocr_engine
 from app.schemas.common import PaginatedResponse
@@ -15,8 +17,12 @@ from app.schemas.document import (
     DocumentResponse,
     DocumentUploadResponse,
 )
-from app.schemas.results import DocumentOCRResponse, OCRResultResponse
-from app.services import document_service, ocr_service
+from app.schemas.results import (
+    ClassificationResultResponse,
+    DocumentOCRResponse,
+    OCRResultResponse,
+)
+from app.services import classification_service, document_service, ocr_service
 from app.services.storage_service import StorageBackend, get_storage_backend
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -30,6 +36,11 @@ def get_storage(settings: Settings = Depends(get_settings)) -> StorageBackend:
 def get_ocr(settings: Settings = Depends(get_settings)) -> OCREngine:
     """Dependency providing the configured OCR engine."""
     return get_ocr_engine(settings.ocr_engine)
+
+
+def get_document_classifier(settings: Settings = Depends(get_settings)) -> BaseClassifier:
+    """Dependency providing the configured ML document classifier."""
+    return get_classifier(settings.classifier_backend, settings.classifier_artifact_dir)
 
 
 @router.post(
@@ -175,3 +186,30 @@ def get_document_ocr_endpoint(
     """Retrieve stored structured OCR results for a document."""
     rows = ocr_service.get_document_ocr_results(db=db, document_id=document_id)
     return _format_ocr_response(document_id, rows)
+
+
+@router.post("/{document_id}/classification", response_model=ClassificationResultResponse)
+def classify_document_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    classifier: BaseClassifier = Depends(get_document_classifier),
+) -> ClassificationResultResponse:
+    """Run ML document classification on stored OCR text and persist the result."""
+    result = classification_service.classify_document(
+        db=db,
+        document_id=document_id,
+        classifier=classifier,
+        confidence_threshold=settings.classifier_confidence_threshold,
+    )
+    return ClassificationResultResponse.model_validate(result)
+
+
+@router.get("/{document_id}/classification", response_model=ClassificationResultResponse)
+def get_document_classification_endpoint(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+) -> ClassificationResultResponse:
+    """Retrieve the latest ML classification result for a document."""
+    result = classification_service.get_document_classification(db=db, document_id=document_id)
+    return ClassificationResultResponse.model_validate(result)

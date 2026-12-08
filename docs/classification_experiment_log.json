@@ -1,0 +1,156 @@
+{
+  "evaluated_at": "2026-12-08T07:28:06.367722+00:00",
+  "dataset_version": "synthetic_v1",
+  "is_synthetic_dataset": true,
+  "experiments": [
+    {
+      "model_name": "tfidf_logreg",
+      "model_version": "v1.0",
+      "hyperparameters": {
+        "max_features": 15000,
+        "ngram_range": [
+          1,
+          2
+        ],
+        "C": 2.0,
+        "class_weight": "balanced"
+      },
+      "training_time_seconds": 0.28,
+      "test_samples": 200,
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1": 1.0,
+      "latency_p50_ms": 6.715,
+      "latency_p95_ms": 8.415,
+      "confusion_matrix_labels": [
+        "invoice",
+        "receipt",
+        "resume",
+        "certificate",
+        "other"
+      ],
+      "confusion_matrix": [
+        [
+          50,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          46,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          40,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          28,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          36
+        ]
+      ],
+      "per_class_f1": {
+        "invoice": 1.0,
+        "receipt": 1.0,
+        "resume": 1.0,
+        "certificate": 1.0,
+        "other": 1.0
+      }
+    },
+    {
+      "model_name": "char_word_svm",
+      "model_version": "v1.0",
+      "hyperparameters": {
+        "C": 1.0,
+        "max_word_features": 12000,
+        "max_char_features": 20000,
+        "word_ngram_range": [
+          1,
+          2
+        ],
+        "char_ngram_range": [
+          3,
+          5
+        ],
+        "calibration": "sigmoid"
+      },
+      "training_time_seconds": 0.977,
+      "test_samples": 200,
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1": 1.0,
+      "latency_p50_ms": 8.187,
+      "latency_p95_ms": 10.681,
+      "confusion_matrix_labels": [
+        "invoice",
+        "receipt",
+        "resume",
+        "certificate",
+        "other"
+      ],
+      "confusion_matrix": [
+        [
+          50,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          46,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          40,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          28,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          36
+        ]
+      ],
+      "per_class_f1": {
+        "invoice": 1.0,
+        "receipt": 1.0,
+        "resume": 1.0,
+        "certificate": 1.0,
+        "other": 1.0
+      }
+    }
+  ]
+}
