@@ -1,17 +1,22 @@
 """Domain service for document upload, listing, retrieval, and deletion."""
 
 import hashlib
+import io
 import logging
 import uuid
 
+import pymupdf
 from fastapi import UploadFile
-from sqlalchemy import func, select
+from PIL import Image, ImageSequence
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config.settings import Settings
-from app.core.exceptions import NotFoundError, PayloadTooLargeError
+from app.core.exceptions import BadRequestError, NotFoundError, PayloadTooLargeError
 from app.models.document import Document, DocumentStatus
+from app.models.extraction import ExtractedField
 from app.models.job import JobStatus, ProcessingJob
+from app.models.ocr import OCRResult
 from app.services.file_validation import validate_uploaded_file
 from app.services.storage_service import StorageBackend
 
@@ -107,11 +112,12 @@ def list_documents(
     db: Session,
     status_filter: str | None = None,
     doc_type: str | None = None,
+    query: str | None = None,
     page: int = 1,
     limit: int = 20,
     user_id: uuid.UUID | None = None,
 ) -> tuple[list[Document], int]:
-    """Return paginated documents ordered newest-first."""
+    """Return paginated documents ordered newest-first, with optional full-text search."""
     stmt = select(Document)
     count_stmt = select(func.count()).select_from(Document)
 
@@ -124,6 +130,29 @@ def list_documents(
     if doc_type:
         stmt = stmt.where(Document.predicted_doc_type == doc_type)
         count_stmt = count_stmt.where(Document.predicted_doc_type == doc_type)
+    if query and query.strip():
+        pattern = f"%{query.strip()}%"
+        search_cond = or_(
+            Document.original_filename.ilike(pattern),
+            Document.predicted_doc_type.ilike(pattern),
+            exists(
+                select(OCRResult.id).where(
+                    OCRResult.document_id == Document.id,
+                    OCRResult.raw_text.ilike(pattern),
+                )
+            ),
+            exists(
+                select(ExtractedField.id).where(
+                    ExtractedField.document_id == Document.id,
+                    or_(
+                        ExtractedField.normalized_value.ilike(pattern),
+                        ExtractedField.source_text.ilike(pattern),
+                    ),
+                )
+            ),
+        )
+        stmt = stmt.where(search_cond)
+        count_stmt = count_stmt.where(search_cond)
 
     total = db.scalar(count_stmt) or 0
     offset = (page - 1) * limit
@@ -160,6 +189,42 @@ def get_document_file_bytes(
     document = get_document(db=db, document_id=document_id, user_id=user_id)
     content = storage.read_bytes(document.storage_path)
     return content, document.mime_type, document.original_filename
+
+
+def get_document_page_image_bytes(
+    *,
+    db: Session,
+    document_id: uuid.UUID,
+    page_number: int,
+    storage: StorageBackend,
+    user_id: uuid.UUID | None = None,
+    dpi: int = 144,
+) -> bytes:
+    """Render or return a single document page as PNG bytes for interactive bbox overlay."""
+    if page_number < 1:
+        raise BadRequestError("page_number must be >= 1")
+
+    document = get_document(db=db, document_id=document_id, user_id=user_id)
+    raw_bytes = storage.read_bytes(document.storage_path)
+
+    if document.mime_type == "application/pdf":
+        with pymupdf.open(stream=raw_bytes, filetype="pdf") as pdf_doc:
+            if page_number > pdf_doc.page_count:
+                raise NotFoundError(
+                    f"Page {page_number} not found (document has {pdf_doc.page_count} pages)"
+                )
+            page = pdf_doc.load_page(page_number - 1)
+            zoom = dpi / 72.0
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            return pix.tobytes("png")
+
+    with Image.open(io.BytesIO(raw_bytes)) as img:
+        frames = list(ImageSequence.Iterator(img))
+        if page_number > len(frames):
+            raise NotFoundError(f"Page {page_number} not found (image has {len(frames)} frames)")
+        buf = io.BytesIO()
+        frames[page_number - 1].convert("RGB").save(buf, format="PNG")
+        return buf.getvalue()
 
 
 def delete_document(

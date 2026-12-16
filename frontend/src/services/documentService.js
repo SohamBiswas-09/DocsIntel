@@ -25,10 +25,12 @@ export async function listDocuments({
   limit = 20,
   status,
   docType,
+  q,
 } = {}) {
   const params = { page, limit };
   if (status) params.status = status;
   if (docType) params.doc_type = docType;
+  if (q && q.trim()) params.q = q.trim();
 
   const response = await apiClient.get("/documents", { params });
   return response.data;
@@ -79,6 +81,14 @@ export async function fetchDocumentFileBlob(documentId) {
   const response = await apiClient.get(`/documents/${documentId}/file`, {
     responseType: "blob",
   });
+  return response.data;
+}
+
+export async function fetchDocumentPageImageBlob(documentId, pageNumber = 1) {
+  const response = await apiClient.get(
+    `/documents/${documentId}/pages/${pageNumber}/image`,
+    { responseType: "blob" }
+  );
   return response.data;
 }
 

@@ -119,3 +119,87 @@ def test_get_missing_document_returns_404(client: TestClient) -> None:
     resp = client.get(f"/api/documents/{uuid.uuid4()}")
     assert resp.status_code == 404
     assert resp.json()["error"]["code"] == "not_found"
+
+
+def test_get_document_page_image_renders_png(client: TestClient) -> None:
+    upload = client.post(
+        "/api/documents/upload",
+        files={"file": ("twopage.pdf", _make_pdf(pages=2), "application/pdf")},
+    )
+    assert upload.status_code == 202
+    doc_id = upload.json()["document"]["id"]
+
+    page1 = client.get(f"/api/documents/{doc_id}/pages/1/image")
+    assert page1.status_code == 200
+    assert page1.headers["content-type"] == "image/png"
+    assert page1.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+    assert client.get(f"/api/documents/{doc_id}/pages/3/image").status_code == 404
+    assert client.get(f"/api/documents/{doc_id}/pages/0/image").status_code == 400
+
+
+def test_list_documents_full_text_search_matches_ocr_and_fields(
+    client: TestClient,
+    db_session,
+) -> None:
+    from app.models.extraction import ConfidenceTier, ExtractedField
+    from app.models.ocr import OCRResult
+
+    up1 = client.post(
+        "/api/documents/upload",
+        files={"file": ("alpha_bill.pdf", _make_pdf(pages=1), "application/pdf")},
+    )
+    up2 = client.post(
+        "/api/documents/upload",
+        files={"file": ("beta_note.pdf", _make_pdf(pages=1), "application/pdf")},
+    )
+    doc1_id = uuid.UUID(up1.json()["document"]["id"])
+    doc2_id = uuid.UUID(up2.json()["document"]["id"])
+
+    db_session.add(
+        OCRResult(
+            document_id=doc1_id,
+            engine_name="pymupdf_text",
+            engine_version="2.2",
+            raw_text="Vendor: Helios Robotics Corp Invoice INV-8844",
+            tokens_json=[],
+            avg_confidence=0.99,
+        )
+    )
+    db_session.add(
+        ExtractedField(
+            document_id=doc2_id,
+            field_name="candidate_name",
+            field_value="Kavya Menon",
+            normalized_value="Kavya Menon",
+            confidence=0.95,
+            confidence_tier=ConfidenceTier.HIGH.value,
+            is_valid=True,
+            validation_errors=[],
+            source_text="Candidate: Kavya Menon",
+            extractor_version="v1.0",
+        )
+    )
+    db_session.commit()
+
+    # Search matching OCR text
+    res_ocr = client.get("/api/documents?q=Helios%20Robotics")
+    assert res_ocr.status_code == 200
+    assert res_ocr.json()["total"] == 1
+    assert res_ocr.json()["items"][0]["id"] == str(doc1_id)
+
+    # Search matching extracted field
+    res_field = client.get("/api/documents?q=Kavya")
+    assert res_field.status_code == 200
+    assert res_field.json()["total"] == 1
+    assert res_field.json()["items"][0]["id"] == str(doc2_id)
+
+    # Search matching filename
+    res_name = client.get("/api/documents?q=alpha_bill")
+    assert res_name.status_code == 200
+    assert res_name.json()["total"] == 1
+
+    # Non-matching search
+    res_none = client.get("/api/documents?q=nonexistent_xyz_999")
+    assert res_none.status_code == 200
+    assert res_none.json()["total"] == 0

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Crosshair, XCircle } from "lucide-react";
 import ConfidenceBadge from "./ConfidenceBadge.jsx";
 
 function formatFieldValue(value) {
@@ -30,7 +30,12 @@ function formatFieldValue(value) {
   return String(value);
 }
 
-export default function ExtractedFieldsTable({ extraction }) {
+export default function ExtractedFieldsTable({
+  extraction,
+  highlightedFieldId = null,
+  onHoverField,
+  onSelectField,
+}) {
   if (!extraction) {
     return (
       <div className="p-6 text-sm text-slate-500">
@@ -71,21 +76,43 @@ export default function ExtractedFieldsTable({ extraction }) {
             <tbody className="divide-y divide-slate-100">
               {fields.map((field) => {
                 const lowConf = field.confidence_tier !== "high";
+                const hasBbox =
+                  Array.isArray(field.source_bbox) &&
+                  field.source_bbox.length === 4;
+                const isActive = highlightedFieldId === field.id;
+
                 return (
                   <tr
                     key={field.id}
-                    className={
-                      !field.is_valid
-                        ? "bg-rose-50/40"
-                        : lowConf
-                          ? "bg-amber-50/30"
-                          : "hover:bg-slate-50"
-                    }
+                    onMouseEnter={() => onHoverField?.(field)}
+                    onMouseLeave={() => onHoverField?.(null)}
+                    onClick={() => onSelectField?.(field)}
+                    className={`transition-colors ${
+                      hasBbox ? "cursor-pointer" : ""
+                    } ${
+                      isActive
+                        ? "bg-indigo-50/80 ring-1 ring-inset ring-indigo-300"
+                        : !field.is_valid
+                          ? "bg-rose-50/40 hover:bg-rose-50/70"
+                          : lowConf
+                            ? "bg-amber-50/30 hover:bg-amber-50/60"
+                            : "hover:bg-slate-50"
+                    }`}
                   >
                     <td className="px-4 py-3 align-top">
-                      <p className="font-medium text-slate-900">
-                        {field.field_name}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-medium text-slate-900">
+                          {field.field_name}
+                        </p>
+                        {hasBbox && (
+                          <Crosshair
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              isActive ? "text-indigo-600" : "text-slate-300"
+                            }`}
+                            title="Hover or click to highlight on document"
+                          />
+                        )}
+                      </div>
                       {field.source_text && (
                         <p
                           className="mt-1 text-xs text-slate-400 truncate max-w-[200px]"

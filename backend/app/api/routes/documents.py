@@ -89,16 +89,18 @@ async def upload_document_endpoint(
 def list_documents_endpoint(
     status_filter: str | None = Query(default=None, alias="status"),
     doc_type: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=200),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[DocumentResponse]:
-    """List the authenticated user's documents with pagination and filters."""
+    """List the authenticated user's documents with pagination, filters, and search."""
     items, total = document_service.list_documents(
         db=db,
         status_filter=status_filter,
         doc_type=doc_type,
+        query=q,
         page=page,
         limit=limit,
         user_id=current_user.id,
@@ -143,6 +145,25 @@ def get_document_file_endpoint(
         media_type=mime_type,
         headers={"Content-Disposition": f'inline; filename="{filename}"'},
     )
+
+
+@router.get("/{document_id}/pages/{page_number}/image")
+def get_document_page_image_endpoint(
+    document_id: uuid.UUID,
+    page_number: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+) -> Response:
+    """Stream a single document page rendered as PNG for interactive bounding-box overlay."""
+    png_bytes = document_service.get_document_page_image_bytes(
+        db=db,
+        document_id=document_id,
+        page_number=page_number,
+        storage=storage,
+        user_id=current_user.id,
+    )
+    return Response(content=png_bytes, media_type="image/png")
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

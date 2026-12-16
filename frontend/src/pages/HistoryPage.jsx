@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Trash2, RefreshCw } from "lucide-react";
+import { Trash2, RefreshCw, Search, X } from "lucide-react";
 import StatusBadge from "../components/StatusBadge.jsx";
 import { deleteDocument, listDocuments } from "../services/documentService.js";
 
@@ -20,9 +20,19 @@ export default function HistoryPage() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
   const [docTypeFilter, setDocTypeFilter] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const limit = 15;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setDebouncedQuery(searchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -33,6 +43,7 @@ export default function HistoryPage() {
         limit,
         status: statusFilter || undefined,
         docType: docTypeFilter || undefined,
+        q: debouncedQuery || undefined,
       });
       setItems(data.items || []);
       setTotal(data.total || 0);
@@ -43,7 +54,7 @@ export default function HistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, docTypeFilter]);
+  }, [page, statusFilter, docTypeFilter, debouncedQuery]);
 
   useEffect(() => {
     load();
@@ -70,11 +81,32 @@ export default function HistoryPage() {
             Document History
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Browse, filter, and inspect all uploaded documents.
+            Search across filenames, OCR text, and extracted fields.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search text, invoice #, vendor..."
+              className="w-60 rounded-lg border border-slate-300 bg-white pl-8 pr-7 py-1.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
           <select
             value={statusFilter}
             onChange={(e) => {
@@ -130,7 +162,7 @@ export default function HistoryPage() {
           </div>
         ) : items.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">
-            No documents match the selected filters.
+            No documents match your search or filters.
           </div>
         ) : (
           <div className="overflow-x-auto">

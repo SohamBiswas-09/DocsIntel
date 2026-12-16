@@ -28,6 +28,9 @@ export default function DocumentDetailPage() {
   const [classification, setClassification] = useState(null);
   const [extraction, setExtraction] = useState(null);
   const [activeTab, setActiveTab] = useState("fields"); // fields | ocr
+  const [activePage, setActivePage] = useState(1);
+  const [hoveredField, setHoveredField] = useState(null);
+  const [selectedField, setSelectedField] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reprocessing, setReprocessing] = useState(false);
@@ -191,7 +194,20 @@ export default function DocumentDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 space-y-6">
-          <DocumentPreview document={document} />
+          <DocumentPreview
+            document={document}
+            ocr={ocr}
+            fields={extraction?.fields || []}
+            highlightedField={hoveredField || selectedField}
+            activePage={activePage}
+            onPageChange={setActivePage}
+            onSelectField={(field) => {
+              setSelectedField((prev) =>
+                prev?.id === field.id ? null : field
+              );
+              setActiveTab("fields");
+            }}
+          />
           <ClassificationCard classification={classification} />
         </div>
 
@@ -222,7 +238,24 @@ export default function DocumentDetailPage() {
           </div>
           <div className="p-4">
             {activeTab === "fields" ? (
-              <ExtractedFieldsTable extraction={extraction} />
+              <ExtractedFieldsTable
+                extraction={extraction}
+                highlightedFieldId={(hoveredField || selectedField)?.id || null}
+                onHoverField={(field) => {
+                  setHoveredField(field);
+                  if (field?.source_page && field.source_page !== activePage) {
+                    setActivePage(field.source_page);
+                  }
+                }}
+                onSelectField={(field) => {
+                  setSelectedField((prev) =>
+                    prev?.id === field.id ? null : field
+                  );
+                  if (field?.source_page && field.source_page !== activePage) {
+                    setActivePage(field.source_page);
+                  }
+                }}
+              />
             ) : (
               <OCRViewer ocr={ocr} />
             )}
